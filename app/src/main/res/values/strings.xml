@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MeteoCompare</string>
+    <string name="search_hint">Search...</string>
+    <string name="settings_title">SETTINGS</string>
+    <string name="language">Language</string>
+    <string name="forecast_duration">Forecast length</string>
+    <string name="days_count">%d days</string>
+    <string name="default_model">Default weather model</string>
+    <string name="default_model_hint">Choose the model used as the main reference on your home screen.</string>
+    <string name="weather_credit">Weather data: Open-Meteo.com (CC BY 4.0)</string>
+    <string name="your_cities">YOUR CITIES</string>
+    <string name="currently">Now</string>
+    <string name="wind">Wind</string>
+    <string name="humidity">Humidity</string>
+    <string name="suggestions">SUGGESTIONS</string>
+    <string name="forecast_for">FORECAST: %1$s</string>
+    <string name="forecast_n_days">%d-DAY FORECAST</string>
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="day_n">Day %d</string>
+    <string name="err_city_not_found">City not found.</string>
+    <string name="err_no_forecast">Unable to retrieve the forecast.</string>
+    <string name="err_offline">No Internet connection or server unreachable.</string>
+    <string name="err_search_failed">The search failed. Please try again.</string>
+    <string name="src_icon">Open-Meteo</string>
+    <string name="src_gfs">Intl. standard</string>
+    <string name="src_meteofrance">Météo-France</string>
+    <string name="src_ecmwf">European ref.</string>
+    <string name="src_gem">Canadian model</string>
+</resources>
