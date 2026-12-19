@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MeteoCompare</string>
+    <string name="search_hint">Rechercher...</string>
+    <string name="settings_title">PARAMÈTRES</string>
+    <string name="language">Langue</string>
+    <string name="forecast_duration">Durée des prévisions</string>
+    <string name="days_count">%d jours</string>
+    <string name="default_model">Modèle météo par défaut</string>
+    <string name="default_model_hint">Choisissez le modèle qui servira de référence principale sur votre écran d\'accueil.</string>
+    <string name="weather_credit">Données météo : Open-Meteo.com (CC BY 4.0)</string>
+    <string name="your_cities">VOS VILLES</string>
+    <string name="currently">Actuellement</string>
+    <string name="wind">Vent</string>
+    <string name="humidity">Humidité</string>
+    <string name="suggestions">SUGGESTIONS</string>
+    <string name="forecast_for">PRÉVISIONS : %1$s</string>
+    <string name="forecast_n_days">PRÉVISIONS %d JOURS</string>
+    <string name="today">Aujourd\'hui</string>
+    <string name="tomorrow">Demain</string>
+    <string name="day_n">Jour %d</string>
+    <string name="err_city_not_found">Ville introuvable.</string>
+    <string name="err_no_forecast">Impossible de récupérer les prévisions.</string>
+    <string name="err_offline">Pas de connexion Internet ou serveur injoignable.</string>
+    <string name="err_search_failed">La recherche a échoué. Réessayez.</string>
+    <string name="src_icon">Open Météo</string>
+    <string name="src_gfs">Stand. Interna.</string>
+    <string name="src_meteofrance">Météo-France</string>
+    <string name="src_ecmwf">Réf. Européenne</string>
+    <string name="src_gem">Modèle Canadien</string>
+    <string name="welcome_title">Bienvenue</string>
+    <string name="welcome_subtitle">Configurons l\'application en quelques secondes.</string>
+    <string name="welcome_add_city">Ajouter une ville en favori (facultatif)</string>
+    <string name="welcome_city_hint">Nom de la ville</string>
+    <string name="welcome_add">Ajouter</string>
+    <string name="welcome_city_added">%1$s ajoutée à vos favoris</string>
+    <string name="welcome_next">Suivant</string>
+    <string name="welcome_done_title">Tout est prêt !</string>
+    <string name="welcome_done_text">Vous pourrez tout modifier plus tard dans les paramètres, avec ce bouton.</string>
+    <string name="welcome_start">Commencer</string>
+    <string name="welcome_back">Retour</string>
+    <string name="welcome_days_subtitle">Choisissez la durée des prévisions affichées pour chaque modèle.</string>
+    <string name="welcome_city_subtitle">Ajoutez une ville pour la retrouver sur l’écran d’accueil. Vous pourrez en ajouter d’autres plus tard.</string>
+    <string name="welcome_skip">Passer</string>
+    <string name="welcome_theme_subtitle">Choisissez la couleur d’accentuation de l’application.</string>
+    <string name="theme_color">Couleur du thème</string>
+</resources>

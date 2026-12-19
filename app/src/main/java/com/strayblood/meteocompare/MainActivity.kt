@@ -23,9 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
@@ -45,11 +50,43 @@ import com.strayblood.meteocompare.viewmodel.cityHour
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.launch
 
-val AccentColor = Color(0xFF00D2FF)
+val DefaultAccentColor = Color(0xFF00D2FF)
+// Palette de thèmes : la première (bleu glacier) est le thème par défaut
+val ThemeColors = listOf(
+    DefaultAccentColor,      // Bleu glacier (défaut)
+    Color(0xFFD91EFF),       // Fuchsia
+    Color(0xFF8E1BE8),       // Violet
+    Color(0xFF682BFF),       // Indigo
+    Color(0xFF1E55FF),       // Bleu roi
+    Color(0xFFE33030),       // Rouge
+    Color(0xFFEB5F02),       // Orange
+    Color(0xFF4BF27D),       // Vert menthe
+    Color(0xFF10C9A3)        // Turquoise
+)
+val LocalAccentColor = staticCompositionLocalOf { DefaultAccentColor }
+val AccentColor: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalAccentColor.current
 val GlassWhite = Color.White.copy(alpha = 0.15f)
 val FavoriteColor = Color(0xFFFF4B81)
 val BackgroundGradient = Brush.verticalGradient(listOf(Color(0xFF08203E), Color(0xFF1E293B)))
+
+// Couleur de thème enregistrée dans les préférences (thème actuel par défaut)
+fun loadAccentColor(context: Context): Color {
+    val saved = context.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE).getString("theme_color", null)
+    val color = saved?.toULongOrNull()?.let { Color(it) }
+    // Si la couleur enregistrée n'existe plus dans la palette, on revient au thème par défaut
+    return if (color != null && color in ThemeColors) color else DefaultAccentColor
+}
+
+fun saveAccentColor(context: Context, color: Color) {
+    context.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE)
+        .edit().putString("theme_color", color.value.toString()).apply()
+}
 
 // Langue choisie dans les paramètres ; sinon celle du téléphone (français ou anglais)
 fun appLanguage(context: Context): String =
@@ -78,7 +115,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         setContent {
             val vm: WeatherViewModel = viewModel()
-            MainScreen(vm)
+            val context = LocalContext.current
+            var accentColor by remember { mutableStateOf(loadAccentColor(context)) }
+            CompositionLocalProvider(LocalAccentColor provides accentColor) {
+                MainScreen(vm = vm, onThemeColorChange = { color ->
+                    accentColor = color
+                    saveAccentColor(context, color)
+                })
+            }
         }
     }
 }
@@ -101,7 +145,7 @@ fun WeatherIcon(code: Int?, modifier: Modifier = Modifier, size: TextUnit = 24.s
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(vm: WeatherViewModel = viewModel()) {
+fun MainScreen(vm: WeatherViewModel = viewModel(), onThemeColorChange: (Color) -> Unit = {}) {
     var input by remember { mutableStateOf("") }
     val city by vm.currentCityName.collectAsState()
     val loading by vm.isLoading.collectAsState()
@@ -114,6 +158,18 @@ fun MainScreen(vm: WeatherViewModel = viewModel()) {
     val prefs = remember { context.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE) }
     var defaultSourceId by remember {
         mutableStateOf(prefs.getString("default_source_id", vm.sources.firstOrNull()?.id ?: "") ?: "")
+    }
+
+    // Écran de bienvenue au premier lancement
+    var showWelcome by rememberSaveable { mutableStateOf(!prefs.getBoolean("onboarding_done", false)) }
+    if (showWelcome) {
+        WelcomeScreen(vm, onThemeColorChange) { id ->
+            prefs.edit().putString("default_source_id", id).putBoolean("onboarding_done", true).apply()
+            defaultSourceId = id
+            vm.refreshFavorites(id)
+            showWelcome = false
+        }
+        return
     }
 
     BackHandler(enabled = isSettingsOpen || selected != null || city.isNotEmpty()) {
@@ -133,7 +189,7 @@ fun MainScreen(vm: WeatherViewModel = viewModel()) {
                     text = "MeteoCompare",
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color.White,
+                    color = AccentColor,
                     modifier = Modifier.clickable { isSettingsOpen = false; vm.resetSearch(); input = "" }
                 )
                 IconButton(onClick = { isSettingsOpen = !isSettingsOpen }) {
@@ -142,7 +198,7 @@ fun MainScreen(vm: WeatherViewModel = viewModel()) {
             }
 
             if (isSettingsOpen) {
-                SettingsScreen(vm = vm, defaultSourceId = defaultSourceId, onSourceSelected = { id ->
+                SettingsScreen(vm = vm, defaultSourceId = defaultSourceId, onThemeColorChange = onThemeColorChange, onSourceSelected = { id ->
                     defaultSourceId = id
                     prefs.edit().putString("default_source_id", id).apply()
                     vm.refreshFavorites(id)
@@ -191,7 +247,12 @@ fun MainScreen(vm: WeatherViewModel = viewModel()) {
 }
 
 @Composable
-fun SettingsScreen(vm: WeatherViewModel, defaultSourceId: String, onSourceSelected: (String) -> Unit) {
+fun SettingsScreen(
+    vm: WeatherViewModel,
+    defaultSourceId: String,
+    onThemeColorChange: (Color) -> Unit,
+    onSourceSelected: (String) -> Unit
+) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text(stringResource(R.string.settings_title), color = AccentColor, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         val settingsContext = androidx.compose.ui.platform.LocalContext.current
@@ -212,6 +273,12 @@ fun SettingsScreen(vm: WeatherViewModel, defaultSourceId: String, onSourceSelect
                 )
             }
         }
+        Text(stringResource(R.string.theme_color), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+        ThemeColorPicker(
+            current = AccentColor,
+            onSelect = onThemeColorChange,
+            modifier = Modifier.padding(bottom = 24.dp)
+        )
         Text(stringResource(R.string.forecast_duration), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
         val forecastDays by vm.forecastDays.collectAsState()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 24.dp)) {
@@ -361,9 +428,11 @@ fun DetailSheet(src: WeatherSource, data: WeatherResponse?) {
                     val dataIndex = startIndex + i
                     if (dataIndex < availableHours) {
                         val isCurrentHour = selectedDay == 0 && i == currentHour
+                        val isPast = selectedDay == 0 && i < currentHour   // heures déjà passées : estompées
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
+                                .alpha(if (isPast) 0.35f else 1f)
                                 .width(65.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (isCurrentHour) AccentColor.copy(alpha = 0.2f) else GlassWhite)
@@ -426,4 +495,435 @@ fun dayName(index: Int, isoDate: String?): String = when (index) {
         ?.let { SimpleDateFormat("EEEE d", Locale.getDefault()).format(it) }
         ?.replaceFirstChar { it.uppercase() }
         ?: stringResource(R.string.day_n, index + 1)
+}
+
+private const val WELCOME_OPTION_STEPS = 5 // langue, thème, durée, modèle, ville
+private const val WELCOME_DONE_STEP = 5
+
+@Composable
+fun WelcomeProgress(current: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        repeat(WELCOME_OPTION_STEPS) { i ->
+            Box(
+                modifier = Modifier.padding(horizontal = 4.dp)
+                    .size(if (i == current) 12.dp else 9.dp)
+                    .clip(CircleShape)
+                    .background(if (i <= current) AccentColor else Color.White.copy(0.25f))
+            )
+        }
+    }
+}
+
+@Composable
+fun StepHeader(title: String, subtitle: String) {
+    Text(
+        title.uppercase(),
+        color = AccentColor,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Black,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Text(
+        subtitle,
+        color = Color.White.copy(0.7f),
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 28.dp)
+    )
+}
+
+// Tuile/bouton de sélection centré ; carrée si on lui passe aspectRatio(1f)
+@Composable
+fun ChoiceTile(
+    selected: Boolean,
+    title: String,
+    subtitle: String? = null,
+    titleSize: TextUnit = 18.sp,
+    subtitleSize: TextUnit = 14.sp,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) AccentColor.copy(alpha = 0.2f) else GlassWhite)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) AccentColor else Color.White.copy(0.1f),
+                RoundedCornerShape(20.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            title,
+            color = Color.White, fontWeight = FontWeight.Bold, fontSize = titleSize,
+            textAlign = TextAlign.Center
+        )
+        subtitle?.let {
+            Text(
+                it,
+                color = Color.White.copy(0.6f), fontSize = subtitleSize,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+    }
+}
+
+// Grille de pastilles pour choisir la couleur d'accentuation (paramètres + écran de bienvenue)
+@Composable
+fun ThemeColorPicker(current: Color, onSelect: (Color) -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        ThemeColors.chunked(5).forEach { rowColors ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                rowColors.forEach { color ->
+                    val selected = current == color
+                    Box(
+                        modifier = Modifier.size(48.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .border(
+                                if (selected) 3.dp else 1.dp,
+                                if (selected) Color.White else Color.White.copy(0.15f),
+                                CircleShape
+                            )
+                            .clickable { onSelect(color) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = if (color.luminance() > 0.5f) Color(0xFF08203E) else Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Page « modèle par défaut » : grille de tuiles carrées dimensionnée pour tenir sans scroll
+@Composable
+fun WelcomeModelPage(vm: WeatherViewModel, sourceId: String, onSelect: (String) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        StepHeader(
+            stringResource(R.string.default_model),
+            stringResource(R.string.default_model_hint)
+        )
+        BoxWithConstraints(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            val spacing = 12.dp
+            // Taille carrée maximale qui tient dans l'espace disponible pour une grille cols × rows
+            fun tileSizeFor(cols: Int, rows: Int): Dp = minOf(
+                (maxWidth - spacing * (cols - 1)) / cols,
+                (maxHeight - spacing * (rows - 1)) / rows
+            )
+            // 2 colonnes × 3 rangées si les tuiles restent assez grandes, sinon 3 × 2
+            val useTwoColumns = tileSizeFor(2, 3) >= 96.dp
+            val cols = if (useTwoColumns) 2 else 3
+            val rows = if (useTwoColumns) 3 else 2
+            val tile = tileSizeFor(cols, rows).coerceAtLeast(56.dp)
+            val compact = tile < 112.dp
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                vm.sources.chunked(cols).forEach { rowSources ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                        rowSources.forEach { src ->
+                            ChoiceTile(
+                                selected = sourceId == src.id,
+                                title = stringResource(src.nameRes),
+                                subtitle = src.sub,
+                                titleSize = if (compact) 15.sp else 18.sp,
+                                subtitleSize = if (compact) 12.sp else 14.sp,
+                                modifier = Modifier.size(tile)
+                            ) { onSelect(src.id) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WelcomeScreen(
+    vm: WeatherViewModel,
+    onThemeColorChange: (Color) -> Unit,
+    onDone: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { WELCOME_DONE_STEP + 1 })
+    val page = pagerState.currentPage
+    var sourceId by rememberSaveable { mutableStateOf(vm.sources.first().id) }
+    var cityInput by rememberSaveable { mutableStateOf("") }
+    var addedCity by rememberSaveable { mutableStateOf<String?>(null) }
+    var cityFailed by rememberSaveable { mutableStateOf(false) }
+    var currentLang by rememberSaveable { mutableStateOf(appLanguage(ctx)) }
+    val days by vm.forecastDays.collectAsState()
+    val buttonColors = ButtonDefaults.buttonColors(containerColor = AccentColor, contentColor = Color(0xFF08203E))
+
+    BackHandler(enabled = page > 0) {
+        scope.launch { pagerState.animateScrollToPage(page - 1) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(BackgroundGradient)) {
+        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+            // Points de progression + bouton Passer (qui mène directement à la page finale)
+            if (page < WELCOME_DONE_STEP) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    WelcomeProgress(page)
+                    TextButton(
+                        onClick = { scope.launch { pagerState.animateScrollToPage(WELCOME_DONE_STEP) } },
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    ) {
+                        Text(
+                            stringResource(R.string.welcome_skip),
+                            color = Color.White.copy(0.65f),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Configuration : glissement au doigt entre les pages + boutons Retour / Suivant
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                pageSpacing = 24.dp
+            ) { currentPage ->
+                if (currentPage == 3) {
+                    // Page 4 : modèle par défaut (grille de tuiles carrées adaptée à l'écran, sans scroll)
+                    WelcomeModelPage(vm, sourceId) { sourceId = it }
+                } else if (currentPage < WELCOME_DONE_STEP) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .heightIn(min = maxHeight),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            when (currentPage) {
+                                // Page 1 : langue
+                                0 -> {
+                                    StepHeader(
+                                        stringResource(R.string.welcome_title),
+                                        stringResource(R.string.welcome_subtitle)
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        listOf("fr" to "Français", "en" to "English").forEach { (code, label) ->
+                                            ChoiceTile(
+                                                selected = currentLang == code,
+                                                title = label,
+                                                modifier = Modifier.weight(1f).height(120.dp)
+                                            ) {
+                                                if (code != currentLang) {
+                                                    currentLang = code
+                                                    ctx.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE)
+                                                        .edit().putString("language", code).apply()
+                                                    ctx.findActivity()?.recreate()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Page 2 : couleur du thème
+                                1 -> {
+                                    StepHeader(
+                                        stringResource(R.string.theme_color),
+                                        stringResource(R.string.welcome_theme_subtitle)
+                                    )
+                                    ThemeColorPicker(current = AccentColor, onSelect = onThemeColorChange)
+                                }
+
+                                // Page 3 : durée des prévisions
+                                2 -> {
+                                    StepHeader(
+                                        stringResource(R.string.forecast_duration),
+                                        stringResource(R.string.welcome_days_subtitle)
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        listOf(3, 7).forEach { n ->
+                                            ChoiceTile(
+                                                selected = days == n,
+                                                title = stringResource(R.string.days_count, n),
+                                                modifier = Modifier.weight(1f).height(120.dp)
+                                            ) { vm.setForecastDays(n) }
+                                        }
+                                    }
+                                }
+
+                                // Page 5 : ville favorite (facultative)
+                                else -> {
+                                    StepHeader(
+                                        stringResource(R.string.welcome_add_city),
+                                        stringResource(R.string.welcome_city_subtitle)
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        TextField(
+                                            value = cityInput,
+                                            onValueChange = { cityInput = it; cityFailed = false },
+                                            placeholder = {
+                                                Text(
+                                                    stringResource(R.string.welcome_city_hint),
+                                                    color = Color.White.copy(0.4f),
+                                                    fontSize = 17.sp
+                                                )
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = TextFieldDefaults.colors(
+                                                focusedContainerColor = GlassWhite, unfocusedContainerColor = GlassWhite,
+                                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                                focusedIndicatorColor = Color.Transparent,
+                                                unfocusedIndicatorColor = Color.Transparent,
+                                                cursorColor = AccentColor
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                if (cityInput.isNotBlank()) vm.addFavoriteByName(cityInput) { name ->
+                                                    if (name != null) {
+                                                        addedCity = name; cityInput = ""; cityFailed = false
+                                                    } else cityFailed = true
+                                                }
+                                            },
+                                            colors = buttonColors
+                                        ) { Text(stringResource(R.string.welcome_add), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                                    }
+                                    addedCity?.let {
+                                        Text(
+                                            stringResource(R.string.welcome_city_added, it),
+                                            color = AccentColor,
+                                            fontSize = 16.sp,
+                                            modifier = Modifier.padding(top = 10.dp)
+                                        )
+                                    }
+                                    if (cityFailed) {
+                                        Text(
+                                            stringResource(R.string.err_city_not_found),
+                                            color = FavoriteColor,
+                                            fontSize = 16.sp,
+                                            modifier = Modifier.padding(top = 10.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Page finale : même en-tête que l'appli, halo autour de l'icône Paramètres
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("MeteoCompare", fontSize = 28.sp, fontWeight = FontWeight.Black, color = AccentColor)
+                            val pulse by rememberInfiniteTransition(label = "halo").animateFloat(
+                                initialValue = 0.35f, targetValue = 1f,
+                                animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "pulse"
+                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier.size(84.dp)
+                                        .graphicsLayer { scaleX = 0.8f + 0.4f * pulse; scaleY = 0.8f + 0.4f * pulse; alpha = pulse }
+                                        .background(Brush.radialGradient(listOf(AccentColor.copy(alpha = 0.8f), Color.Transparent)), CircleShape)
+                                )
+                                Icon(imageVector = Icons.Default.Settings, contentDescription = null, tint = Color.White)
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                stringResource(R.string.welcome_done_title).uppercase(),
+                                color = AccentColor,
+                                fontSize = 32.sp,
+                                lineHeight = 38.sp,
+                                fontWeight = FontWeight.Black,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                stringResource(R.string.welcome_done_text),
+                                color = Color.White.copy(0.8f),
+                                fontSize = 18.sp,
+                                lineHeight = 24.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp)
+                            )
+                        }
+                        Button(
+                            onClick = { onDone(sourceId) },
+                            colors = buttonColors,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) { Text(stringResource(R.string.welcome_start), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+
+            // Barre de navigation entre les pages de configuration
+            if (page < WELCOME_DONE_STEP) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (page > 0) {
+                        OutlinedButton(
+                            onClick = { scope.launch { pagerState.animateScrollToPage(page - 1) } },
+                            modifier = Modifier.weight(1f).height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(0.25f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        ) { Text(stringResource(R.string.welcome_back), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    Button(
+                        onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = buttonColors
+                    ) { Text(stringResource(R.string.welcome_next), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
 }

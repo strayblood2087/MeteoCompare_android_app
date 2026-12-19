@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import com.strayblood.meteocompare.R
+import com.strayblood.meteocompare.appLanguage
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.AndroidViewModel
@@ -130,6 +131,33 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // Ajoute directement une ville en favori (écran de bienvenue) ; onResult reçoit le nom ajouté, ou null
+    fun addFavoriteByName(name: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val place = try {
+                geocode(name.trim())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (place == null) {
+                onResult(null)
+                return@launch
+            }
+            val upper = place.name.uppercase()
+            if (!favorites.contains(upper)) {
+                favorites.add(upper)
+                saveCoords(upper, place)
+                prefs.edit().putStringSet("fav_cities", favorites.toSet()).apply()
+                val sourceId = prefs.getString("default_source_id", "") ?: ""
+                val source = sources.firstOrNull { it.id == sourceId } ?: sources.first()
+                fetchWeatherForFavorite(upper, source.modelParam)
+            }
+            onResult(upper)
+        }
+    }
+
     // Recherche tapée par l'utilisateur
     fun searchAndFetch(city: String) = startSearch { geocode(city.trim()) }
 
@@ -137,7 +165,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun openCity(city: String) = startSearch { savedPlace(city) ?: geocode(city) }
 
     private suspend fun geocode(name: String): CityResult? =
-        RetrofitClient.api.searchCity(name).results?.firstOrNull()
+        RetrofitClient.api.searchCity(name, language = appLanguage(getApplication())).results?.firstOrNull()
 
     private fun saveCoords(name: String, place: CityResult) {
         prefs.edit().putString("coords_$name", "${place.latitude};${place.longitude}").apply()

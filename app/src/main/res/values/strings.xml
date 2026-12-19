@@ -28,4 +28,20 @@
     <string name="src_meteofrance">Météo-France</string>
     <string name="src_ecmwf">European ref.</string>
     <string name="src_gem">Canadian model</string>
+    <string name="welcome_title">Welcome</string>
+    <string name="welcome_subtitle">Let\'s set up the app in a few seconds.</string>
+    <string name="welcome_add_city">Add a favorite city (optional)</string>
+    <string name="welcome_city_hint">City name</string>
+    <string name="welcome_add">Add</string>
+    <string name="welcome_city_added">%1$s added to your favorites</string>
+    <string name="welcome_next">Next</string>
+    <string name="welcome_done_title">You\'re all set!</string>
+    <string name="welcome_done_text">You can change everything later in the settings, with this button.</string>
+    <string name="welcome_start">Get started</string>
+    <string name="welcome_back">Back</string>
+    <string name="welcome_days_subtitle">Choose how many days of forecast to show for each model.</string>
+    <string name="welcome_city_subtitle">Add a city to find it on the home screen. You can add more later.</string>
+    <string name="welcome_skip">Skip</string>
+    <string name="welcome_theme_subtitle">Choose the accent color of the app.</string>
+    <string name="theme_color">Theme color</string>
 </resources>
