@@ -23,10 +23,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true      // optimise le code
-            isShrinkResources = true    // retire les ressources inutiles
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")  // pour tester seulement
         }
     }
     compileOptions {

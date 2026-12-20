@@ -20,7 +20,6 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import kotlin.math.roundToInt
 
-// Heure actuelle (0-23) dans le fuseau de la ville consultée
 fun cityHour(utcOffsetSeconds: Int): Int =
     (((System.currentTimeMillis() / 1000 + utcOffsetSeconds) / 3600) % 24).toInt()
 
@@ -48,7 +47,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var searchJob: Job? = null
     private var currentPlace: CityResult? = null
 
-    // Nombre de jours de prévisions (3 ou 7), 3 par défaut
     private val _forecastDays = MutableStateFlow(prefs.getInt("forecast_days", 3))
     val forecastDays = _forecastDays.asStateFlow()
 
@@ -56,7 +54,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         if (days == _forecastDays.value) return
         _forecastDays.value = days
         prefs.edit().putInt("forecast_days", days).apply()
-        // Recharge la ville affichée avec la nouvelle durée
         currentPlace?.let { place -> startSearch { place } }
     }
 
@@ -119,7 +116,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 val wind = res.hourly.windspeed_10m?.getOrNull(currentHour)
                 val humidity = res.hourly.relative_humidity_2m?.getOrNull(currentHour)
 
-                // Une valeur absente est retirée de la table : l'écran affiche "--"
                 if (temp != null) favoritePreviews[upper] = temp else favoritePreviews.remove(upper)
                 if (icon != null) favoriteIcons[upper] = icon else favoriteIcons.remove(upper)
                 favoriteExtras[upper] = Pair(wind, humidity)
@@ -131,7 +127,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Ajoute directement une ville en favori (écran de bienvenue) ; onResult reçoit le nom ajouté, ou null
     fun addFavoriteByName(name: String, onResult: (String?) -> Unit) {
         viewModelScope.launch {
             val place = try {
@@ -158,10 +153,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Recherche tapée par l'utilisateur
     fun searchAndFetch(city: String) = startSearch { geocode(city.trim()) }
 
-    // Favori ou suggestion : on réutilise les coordonnées enregistrées si elles existent
     fun openCity(city: String) = startSearch { savedPlace(city) ?: geocode(city) }
 
     private suspend fun geocode(name: String): CityResult? =
@@ -180,7 +173,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun startSearch(findPlace: suspend () -> CityResult?) {
-        // Une nouvelle recherche annule la précédente
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             try {
@@ -198,7 +190,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 hourlyDetails.clear()
                 val days = _forecastDays.value
 
-                // coroutineScope attend la fin de tous les modèles
                 coroutineScope {
                     sources.forEach { src ->
                         launch {
@@ -215,7 +206,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                // Un modèle en échec ne doit pas bloquer les autres
                                 Log.w("MeteoCompare", "Échec du modèle ${src.id}", e)
                             }
                         }
@@ -230,7 +220,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 Log.w("MeteoCompare", "Échec de la recherche", e)
                 _errorMessage.value = R.string.err_search_failed
             } finally {
-                // Une recherche annulée ne doit pas masquer le chargement de la suivante
                 if (searchJob === currentCoroutineContext()[Job]) _isLoading.value = false
             }
         }

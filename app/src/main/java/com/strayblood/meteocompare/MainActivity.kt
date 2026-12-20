@@ -54,17 +54,16 @@ import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.launch
 
 val DefaultAccentColor = Color(0xFF00D2FF)
-// Palette de thèmes : la première (bleu glacier) est le thème par défaut
 val ThemeColors = listOf(
-    DefaultAccentColor,      // Bleu glacier (défaut)
-    Color(0xFFD91EFF),       // Fuchsia
-    Color(0xFF8E1BE8),       // Violet
-    Color(0xFF682BFF),       // Indigo
-    Color(0xFF1E55FF),       // Bleu roi
-    Color(0xFFE33030),       // Rouge
-    Color(0xFFEB5F02),       // Orange
-    Color(0xFF4BF27D),       // Vert menthe
-    Color(0xFF10C9A3)        // Turquoise
+    DefaultAccentColor,
+    Color(0xFFD91EFF),
+    Color(0xFF8E1BE8),
+    Color(0xFF682BFF),
+    Color(0xFF1E55FF),
+    Color(0xFFE33030),
+    Color(0xFFEB5F02),
+    Color(0xFF4BF27D),
+    Color(0xFF10C9A3)
 )
 val LocalAccentColor = staticCompositionLocalOf { DefaultAccentColor }
 val AccentColor: Color
@@ -75,11 +74,9 @@ val GlassWhite = Color.White.copy(alpha = 0.15f)
 val FavoriteColor = Color(0xFFFF4B81)
 val BackgroundGradient = Brush.verticalGradient(listOf(Color(0xFF08203E), Color(0xFF1E293B)))
 
-// Couleur de thème enregistrée dans les préférences (thème actuel par défaut)
 fun loadAccentColor(context: Context): Color {
     val saved = context.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE).getString("theme_color", null)
     val color = saved?.toULongOrNull()?.let { Color(it) }
-    // Si la couleur enregistrée n'existe plus dans la palette, on revient au thème par défaut
     return if (color != null && color in ThemeColors) color else DefaultAccentColor
 }
 
@@ -88,7 +85,6 @@ fun saveAccentColor(context: Context, color: Color) {
         .edit().putString("theme_color", color.value.toString()).apply()
 }
 
-// Langue choisie dans les paramètres ; sinon celle du téléphone (français ou anglais)
 fun appLanguage(context: Context): String =
     context.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE).getString("language", null)
         ?: if (Locale.getDefault().language == "fr") "fr" else "en"
@@ -110,7 +106,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        // Icônes claires dans les barres système, adaptées au fond sombre
         val barStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         setContent {
@@ -160,7 +155,6 @@ fun MainScreen(vm: WeatherViewModel = viewModel(), onThemeColorChange: (Color) -
         mutableStateOf(prefs.getString("default_source_id", vm.sources.firstOrNull()?.id ?: "") ?: "")
     }
 
-    // Écran de bienvenue au premier lancement
     var showWelcome by rememberSaveable { mutableStateOf(!prefs.getBoolean("onboarding_done", false)) }
     if (showWelcome) {
         WelcomeScreen(vm, onThemeColorChange) { id ->
@@ -253,74 +247,146 @@ fun SettingsScreen(
     onThemeColorChange: (Color) -> Unit,
     onSourceSelected: (String) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text(stringResource(R.string.settings_title), color = AccentColor, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        val settingsContext = androidx.compose.ui.platform.LocalContext.current
-        val currentLang = remember { appLanguage(settingsContext) }
-        Text(stringResource(R.string.language), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 24.dp)) {
-            listOf("fr" to "Français", "en" to "English").forEach { (code, label) ->
-                FilterChip(
-                    selected = currentLang == code,
-                    onClick = {
+    val ctx = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val currentLang = remember { appLanguage(ctx) }
+    val forecastDays by vm.forecastDays.collectAsState()
+    val version = remember {
+        try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+    }
+    val siteBase = "https://strayblood2087.github.io/MeteoCompare_site/"
+    val privacyUrl = siteBase + if (currentLang == "fr") "confidentialite.html" else "privacy.html"
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Text(stringResource(R.string.settings_title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+
+        SettingsSection(stringResource(R.string.settings_appearance)) {
+            SettingsRow(stringResource(R.string.language)) {
+                PillSelector(
+                    options = listOf("fr" to "Français", "en" to "English"),
+                    selected = currentLang,
+                    onSelect = { code ->
                         if (code != currentLang) {
-                            settingsContext.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE).edit().putString("language", code).apply()
-                            settingsContext.findActivity()?.recreate()
+                            ctx.getSharedPreferences("meteo_prefs", Context.MODE_PRIVATE).edit().putString("language", code).apply()
+                            ctx.findActivity()?.recreate()
                         }
-                    },
-                    label = { Text(label) },
-                    colors = FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = AccentColor, selectedLabelColor = Color(0xFF08203E))
+                    }
                 )
             }
+            SettingsDivider()
+            Text(stringResource(R.string.theme_color), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            ThemeColorPicker(current = AccentColor, onSelect = onThemeColorChange, modifier = Modifier.padding(top = 12.dp))
         }
-        Text(stringResource(R.string.theme_color), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-        ThemeColorPicker(
-            current = AccentColor,
-            onSelect = onThemeColorChange,
-            modifier = Modifier.padding(bottom = 24.dp)
-        )
-        Text(stringResource(R.string.forecast_duration), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-        val forecastDays by vm.forecastDays.collectAsState()
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 24.dp)) {
-            listOf(3, 7).forEach { days ->
-                FilterChip(
-                    selected = forecastDays == days,
-                    onClick = { vm.setForecastDays(days) },
-                    label = { Text(stringResource(R.string.days_count, days)) },
-                    colors = FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = AccentColor, selectedLabelColor = Color(0xFF08203E))
+
+        SettingsSection(stringResource(R.string.settings_forecasts)) {
+            SettingsRow(stringResource(R.string.forecast_duration)) {
+                PillSelector(
+                    options = listOf(3, 7).map { it to stringResource(R.string.days_count, it) },
+                    selected = forecastDays,
+                    onSelect = { vm.setForecastDays(it) }
                 )
             }
-        }
-        Text(stringResource(R.string.default_model), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-        Text(stringResource(R.string.default_model_hint), color = Color.White.copy(0.6f), fontSize = 13.sp, modifier = Modifier.padding(bottom = 16.dp))
-        vm.sources.forEach { src ->
-            val isSelected = src.id == defaultSourceId
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable { onSourceSelected(src.id) },
-                color = if (isSelected) AccentColor.copy(alpha = 0.15f) else GlassWhite.copy(alpha = 0.05f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, if (isSelected) AccentColor else Color.White.copy(0.05f))
-            ) {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingsDivider()
+            Text(stringResource(R.string.default_model), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.default_model_hint), color = Color.White.copy(0.6f), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            vm.sources.forEach { src ->
+                val isSelected = src.id == defaultSourceId
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) AccentColor.copy(alpha = 0.15f) else Color.Transparent)
+                        .clickable { onSourceSelected(src.id) }
+                        .padding(start = 12.dp, top = 2.dp, bottom = 2.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(src.nameRes), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(src.nameRes), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text(src.sub, color = Color.White.copy(0.5f), fontSize = 12.sp)
                     }
-                    RadioButton(selected = isSelected, onClick = { onSourceSelected(src.id) }, colors = RadioButtonDefaults.colors(selectedColor = AccentColor))
+                    RadioButton(selected = isSelected, onClick = { onSourceSelected(src.id) }, colors = RadioButtonDefaults.colors(selectedColor = AccentColor, unselectedColor = Color.White.copy(0.5f)))
                 }
             }
         }
-        val uriHandler = LocalUriHandler.current
+
+        SettingsSection(stringResource(R.string.settings_about)) {
+            LinkRow(stringResource(R.string.privacy_policy)) { uriHandler.openUri(privacyUrl) }
+            SettingsDivider()
+            LinkRow(stringResource(R.string.source_code)) { uriHandler.openUri("https://github.com/strayblood2087/MeteoCompare") }
+            SettingsDivider()
+            LinkRow(stringResource(R.string.weather_credit)) { uriHandler.openUri("https://open-meteo.com/") }
+            if (version.isNotEmpty()) {
+                SettingsDivider()
+                Text(stringResource(R.string.app_version, version), color = Color.White.copy(0.5f), fontSize = 13.sp)
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
         Text(
-            stringResource(R.string.weather_credit),
-            color = AccentColor,
-            fontSize = 12.sp,
-            modifier = Modifier.clickable { uriHandler.openUri("https://open-meteo.com/") }.padding(vertical = 16.dp)
+            title.uppercase(),
+            color = AccentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(GlassWhite)
+                .border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(20.dp))
+                .padding(16.dp),
+            content = content
         )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SettingsDivider() {
+    HorizontalDivider(color = Color.White.copy(0.1f), modifier = Modifier.padding(vertical = 14.dp))
+}
+
+@Composable
+fun SettingsRow(title: String, control: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        control()
+    }
+}
+
+@Composable
+fun <T> PillSelector(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    Row(modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(0.08f)).padding(3.dp)) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            Box(
+                modifier = Modifier.clip(RoundedCornerShape(50))
+                    .background(if (isSelected) AccentColor else Color.Transparent)
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(label, color = if (isSelected) Color(0xFF08203E) else Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun LinkRow(title: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(0.5f))
+    }
+}
+
 @Composable
 fun HomeScreen(vm: WeatherViewModel, onCityClick: (String) -> Unit) {
     val baseSuggestions = listOf("Paris", "Lyon", "Marseille", "Lille", "Bordeaux")
@@ -428,7 +494,7 @@ fun DetailSheet(src: WeatherSource, data: WeatherResponse?) {
                     val dataIndex = startIndex + i
                     if (dataIndex < availableHours) {
                         val isCurrentHour = selectedDay == 0 && i == currentHour
-                        val isPast = selectedDay == 0 && i < currentHour   // heures déjà passées : estompées
+                        val isPast = selectedDay == 0 && i < currentHour
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
@@ -485,7 +551,6 @@ fun DetailSheet(src: WeatherSource, data: WeatherResponse?) {
     }
 }
 
-// "Aujourd'hui" / "Today", "Demain" / "Tomorrow", puis le jour de la semaine
 @Composable
 fun dayName(index: Int, isoDate: String?): String = when (index) {
     0 -> stringResource(R.string.today)
@@ -497,7 +562,7 @@ fun dayName(index: Int, isoDate: String?): String = when (index) {
         ?: stringResource(R.string.day_n, index + 1)
 }
 
-private const val WELCOME_OPTION_STEPS = 5 // langue, thème, durée, modèle, ville
+private const val WELCOME_OPTION_STEPS = 5
 private const val WELCOME_DONE_STEP = 5
 
 @Composable
@@ -535,7 +600,6 @@ fun StepHeader(title: String, subtitle: String) {
     )
 }
 
-// Tuile/bouton de sélection centré ; carrée si on lui passe aspectRatio(1f)
 @Composable
 fun ChoiceTile(
     selected: Boolean,
@@ -576,7 +640,6 @@ fun ChoiceTile(
     }
 }
 
-// Grille de pastilles pour choisir la couleur d'accentuation (paramètres + écran de bienvenue)
 @Composable
 fun ThemeColorPicker(current: Color, onSelect: (Color) -> Unit, modifier: Modifier = Modifier) {
     Column(
@@ -614,7 +677,6 @@ fun ThemeColorPicker(current: Color, onSelect: (Color) -> Unit, modifier: Modifi
     }
 }
 
-// Page « modèle par défaut » : grille de tuiles carrées dimensionnée pour tenir sans scroll
 @Composable
 fun WelcomeModelPage(vm: WeatherViewModel, sourceId: String, onSelect: (String) -> Unit) {
     Column(
@@ -630,12 +692,10 @@ fun WelcomeModelPage(vm: WeatherViewModel, sourceId: String, onSelect: (String) 
             contentAlignment = Alignment.Center
         ) {
             val spacing = 12.dp
-            // Taille carrée maximale qui tient dans l'espace disponible pour une grille cols × rows
             fun tileSizeFor(cols: Int, rows: Int): Dp = minOf(
                 (maxWidth - spacing * (cols - 1)) / cols,
                 (maxHeight - spacing * (rows - 1)) / rows
             )
-            // 2 colonnes × 3 rangées si les tuiles restent assez grandes, sinon 3 × 2
             val useTwoColumns = tileSizeFor(2, 3) >= 96.dp
             val cols = if (useTwoColumns) 2 else 3
             val rows = if (useTwoColumns) 3 else 2
@@ -689,7 +749,6 @@ fun WelcomeScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(BackgroundGradient)) {
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
-            // Points de progression + bouton Passer (qui mène directement à la page finale)
             if (page < WELCOME_DONE_STEP) {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -710,14 +769,12 @@ fun WelcomeScreen(
                 }
             }
 
-            // Configuration : glissement au doigt entre les pages + boutons Retour / Suivant
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 pageSpacing = 24.dp
             ) { currentPage ->
                 if (currentPage == 3) {
-                    // Page 4 : modèle par défaut (grille de tuiles carrées adaptée à l'écran, sans scroll)
                     WelcomeModelPage(vm, sourceId) { sourceId = it }
                 } else if (currentPage < WELCOME_DONE_STEP) {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -729,7 +786,6 @@ fun WelcomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             when (currentPage) {
-                                // Page 1 : langue
                                 0 -> {
                                     StepHeader(
                                         stringResource(R.string.welcome_title),
@@ -756,7 +812,6 @@ fun WelcomeScreen(
                                     }
                                 }
 
-                                // Page 2 : couleur du thème
                                 1 -> {
                                     StepHeader(
                                         stringResource(R.string.theme_color),
@@ -765,7 +820,6 @@ fun WelcomeScreen(
                                     ThemeColorPicker(current = AccentColor, onSelect = onThemeColorChange)
                                 }
 
-                                // Page 3 : durée des prévisions
                                 2 -> {
                                     StepHeader(
                                         stringResource(R.string.forecast_duration),
@@ -785,7 +839,6 @@ fun WelcomeScreen(
                                     }
                                 }
 
-                                // Page 5 : ville favorite (facultative)
                                 else -> {
                                     StepHeader(
                                         stringResource(R.string.welcome_add_city),
@@ -848,7 +901,6 @@ fun WelcomeScreen(
                         }
                     }
                 } else {
-                    // Page finale : même en-tête que l'appli, halo autour de l'icône Paramètres
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
@@ -901,7 +953,6 @@ fun WelcomeScreen(
                 }
             }
 
-            // Barre de navigation entre les pages de configuration
             if (page < WELCOME_DONE_STEP) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
