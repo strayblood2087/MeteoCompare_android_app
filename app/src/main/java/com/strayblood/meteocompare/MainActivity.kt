@@ -314,7 +314,7 @@ fun SettingsScreen(
         SettingsSection(stringResource(R.string.settings_about)) {
             LinkRow(stringResource(R.string.privacy_policy)) { uriHandler.openUri(privacyUrl) }
             SettingsDivider()
-            LinkRow(stringResource(R.string.source_code)) { uriHandler.openUri("https://github.com/strayblood2087/MeteoCompare") }
+            LinkRow(stringResource(R.string.source_code)) { uriHandler.openUri("https://github.com/strayblood2087/MeteoCompare_android_app") }
             SettingsDivider()
             LinkRow(stringResource(R.string.weather_credit)) { uriHandler.openUri("https://open-meteo.com/") }
             if (version.isNotEmpty()) {
