@@ -47,6 +47,9 @@ import com.strayblood.meteocompare.data.*
 import com.strayblood.meteocompare.viewmodel.WeatherViewModel
 import com.strayblood.meteocompare.R
 import com.strayblood.meteocompare.viewmodel.cityHour
+import com.strayblood.meteocompare.data.AlertKind
+import com.strayblood.meteocompare.data.WeatherAlert
+import com.strayblood.meteocompare.data.computeAlerts
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -220,6 +223,16 @@ fun MainScreen(vm: WeatherViewModel = viewModel(), onThemeColorChange: (Color) -
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
+                    // Bandeau d'alertes (vent violent, orages...) d'après le modèle par défaut
+                    val alertData = vm.hourlyDetails[defaultSourceId] ?: vm.hourlyDetails.values.firstOrNull()
+                    val alerts = remember(alertData) { computeAlerts(alertData) }
+                    if (alerts.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            alerts.forEach { AlertBanner(it, alertData?.daily?.time) }
+                            Text(stringResource(R.string.alert_disclaimer), color = Color.White.copy(0.4f), fontSize = 11.sp)
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
                     LazyVerticalGrid(columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(vm.sources) { src ->
                             val res = vm.results[src.id]
@@ -464,6 +477,35 @@ fun WeatherCard(src: WeatherSource, temp: Int?, rain: Int?, code: Int?, onClick:
                 Spacer(modifier = Modifier.weight(1f))
                 Text("💧${rain ?: "--"}%", color = AccentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+@Composable
+fun AlertBanner(alert: WeatherAlert, days: List<String>?) {
+    val color = when (alert.level) { 1 -> Color(0xFFFFC107); 2 -> Color(0xFFFF9800); else -> Color(0xFFE53935) }
+    val titleRes = when (alert.kind) {
+        AlertKind.WIND -> when (alert.level) { 3 -> R.string.alert_storm; 2 -> R.string.alert_wind_violent; else -> R.string.alert_wind_strong }
+        AlertKind.THUNDER -> R.string.alert_thunder
+        AlertKind.RAIN -> R.string.alert_rain
+        AlertKind.SNOW -> R.string.alert_snow
+        AlertKind.ICE -> R.string.alert_ice
+    }
+    val whenText = stringResource(R.string.alert_when, dayName(alert.dayIndex, days?.getOrNull(alert.dayIndex)), alert.hour)
+    val detail = if (alert.gustKmh != null) stringResource(R.string.alert_gusts, alert.gustKmh, whenText) else whenText
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(color.copy(alpha = 0.16f))
+            .border(1.5.dp, color.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("⚠️", fontSize = 22.sp)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text(stringResource(titleRes), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(detail, color = Color.White.copy(0.8f), fontSize = 13.sp)
         }
     }
 }

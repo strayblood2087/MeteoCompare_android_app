@@ -19,7 +19,7 @@ interface WeatherApi {
         @Query("longitude") lon: Double,
         @Query("models") models: String,
         @Query("forecast_days") forecastDays: Int,
-        @Query("hourly") hourly: String = "temperature_2m,weathercode,precipitation_probability,windspeed_10m,relative_humidity_2m",
+        @Query("hourly") hourly: String = "temperature_2m,weathercode,precipitation_probability,windspeed_10m,relative_humidity_2m,windgusts_10m",
         @Query("daily") daily: String = "temperature_2m_max,temperature_2m_min,weathercode",
         @Query("timezone") timezone: String = "auto"
     ): WeatherResponse

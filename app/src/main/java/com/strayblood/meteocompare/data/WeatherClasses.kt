@@ -37,7 +37,8 @@ data class HourlyData(
     @SerializedName("weathercode") val weathercode: List<Int?>?,
     @SerializedName("precipitation_probability") val precipitation_probability: List<Int?>?,
     @SerializedName("windspeed_10m") val windspeed_10m: List<Double?>?,
-    @SerializedName("relative_humidity_2m") val relative_humidity_2m: List<Int?>?
+    @SerializedName("relative_humidity_2m") val relative_humidity_2m: List<Int?>?,
+    @SerializedName("windgusts_10m") val windgusts_10m: List<Double?>?
 )
 
 data class DailyData(
